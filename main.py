@@ -22,7 +22,7 @@ from agent import build_graph
 
 MODEL = os.getenv("GEMINI_MODEL", "gemini-2.5-flash")  # check AI Studio for current model names
 client = genai.Client(api_key=os.environ["GEMINI_API_KEY"])
-TWILIO_AUTH = (os.environ["TWILIO_ACCOUNT_SID"], os.environ["TWILIO_AUTH_TOKEN"])
+TWILIO_AUTH = (os.getenv("TWILIO_ACCOUNT_SID", ""), os.getenv("TWILIO_AUTH_TOKEN", ""))
 app = FastAPI()
 
 db = sqlite3.connect("invoices.db", check_same_thread=False)
