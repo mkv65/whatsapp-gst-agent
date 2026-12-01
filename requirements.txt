@@ -6,3 +6,4 @@ httpx
 python-multipart
 langgraph>=0.4
 langgraph-checkpoint-sqlite
+streamlit
