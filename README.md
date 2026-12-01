@@ -8,7 +8,7 @@ Small businesses and accountants receive invoices over WhatsApp all day, then re
 
 ## What it does
 
-- **Reads invoices** from images (JPG/PNG) and PDFs using Claude vision, returning structured JSON.
+- **Reads invoices** from images (JPG/PNG) and PDFs using Gemini vision, returning structured JSON.
 - **Validates GSTIN** with the format rule and the official mod-36 checksum.
 - **Splits tax**: CGST + SGST for intra-state supply, IGST for inter-state, based on the supplier's state code versus yours.
 - **Asks follow-up questions** on WhatsApp when fields are missing or the GSTIN is invalid. Free-text replies like "rate 18, inv no INV-204" are parsed back into fields.
@@ -20,11 +20,11 @@ Small businesses and accountants receive invoices over WhatsApp all day, then re
 ```mermaid
 flowchart LR
     U[WhatsApp user] --> T[Twilio] --> F[FastAPI /whatsapp]
-    F --> E[Claude vision extraction]
+    F --> E[Gemini vision extraction]
     E --> G{LangGraph}
     G -->|check| C[Missing or invalid fields?]
     C -->|yes| A[Ask user, pause with interrupt]
-    A -->|reply| P[Claude parses reply] --> C
+    A -->|reply| P[Gemini parses reply] --> C
     C -->|no, or 3 rounds, or skip| S[Save to SQLite]
     S --> U
 ```
@@ -40,7 +40,7 @@ flowchart LR
 2. `pip install -r requirements.txt`
 3. Set environment variables:
    ```
-   export ANTHROPIC_API_KEY="..."
+   export GEMINI_API_KEY="..."
    export TWILIO_ACCOUNT_SID="..."
    export TWILIO_AUTH_TOKEN="..."
    export OWN_STATE_CODE="07"   # first two digits of your GSTIN
@@ -82,4 +82,4 @@ Bot:  Saved: ABC Traders #INV-204
 
 ## Tech stack
 
-Python, FastAPI, Twilio WhatsApp, Claude (vision + structured extraction), LangGraph, SQLite.
+Python, FastAPI, Twilio WhatsApp, Gemini (vision + structured extraction), LangGraph, SQLite.
