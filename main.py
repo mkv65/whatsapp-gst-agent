@@ -22,7 +22,7 @@ from agent import build_graph
 
 MODEL = os.getenv("GEMINI_MODEL", "gemini-2.5-flash")  # check AI Studio for current model names
 client = genai.Client(api_key=os.environ["GEMINI_API_KEY"])
-TWILIO_AUTH = (os.getenv("TWILIO_ACCOUNT_SID", ""), os.getenv("TWILIO_AUTH_TOKEN", ""))
+TWILIO_AUTH = (os.getenv("TWILIO_ACCOUNT_SID", ""), os.getenv("TWILIO_AUTH_TOKEN", ""))  # only needed for WhatsApp
 app = FastAPI()
 
 db = sqlite3.connect("invoices.db", check_same_thread=False)
@@ -40,7 +40,22 @@ CHARS = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ"
 
 
 def _json(text: str) -> dict:
-    return json.loads(re.sub(r"```json|```", "", text).strip())
+    """Pull the first {...} block out of the reply, whatever wrapping the model added."""
+    m = re.search(r"\{.*\}", text, re.S)
+    return json.loads(m.group(0) if m else text)
+
+
+def _generate(contents) -> str:
+    """Ask Gemini for JSON; if this model has no JSON mode, retry as a plain request."""
+    try:
+        r = client.models.generate_content(
+            model=MODEL, contents=contents,
+            config=types.GenerateContentConfig(response_mime_type="application/json"))
+    except Exception as e:
+        if "json" not in str(e).lower():
+            raise
+        r = client.models.generate_content(model=MODEL, contents=contents)
+    return r.text
 
 
 def gstin_valid(g: str) -> bool:
@@ -55,11 +70,7 @@ def gstin_valid(g: str) -> bool:
 
 
 def extract(data: bytes, mime: str) -> dict:
-    r = client.models.generate_content(
-        model=MODEL,
-        contents=[types.Part.from_bytes(data=data, mime_type=mime), EXTRACT_PROMPT],
-        config=types.GenerateContentConfig(response_mime_type="application/json"))
-    return _json(r.text)
+    return _json(_generate([types.Part.from_bytes(data=data, mime_type=mime), EXTRACT_PROMPT]))
 
 
 def parse_answer(inv: dict, issues: list, text: str) -> dict:
@@ -69,11 +80,8 @@ def parse_answer(inv: dict, issues: list, text: str) -> dict:
               "provides: supplier, gstin (uppercase), invoice_no, invoice_date (YYYY-MM-DD), "
               "taxable_value (number), gst_rate_percent (number), total (number). "
               "Omit keys the reply doesn't address. Never invent values.")
-    r = client.models.generate_content(
-        model=MODEL, contents=prompt,
-        config=types.GenerateContentConfig(response_mime_type="application/json"))
     try:
-        return _json(r.text)
+        return _json(_generate(prompt))
     except Exception:
         return {}
 
@@ -150,4 +158,3 @@ async def whatsapp(From: str = Form(...), Body: str = Form(""),
         print("error:", e)
         reply.message("Couldn't read that invoice. Try a clearer, straight-on photo.")
     return Response(str(reply), media_type="application/xml")
-
