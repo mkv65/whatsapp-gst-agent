@@ -11,7 +11,7 @@ Small businesses and accountants receive invoices over WhatsApp all day, then re
 - **Reads invoices** from images (JPG/PNG) and PDFs using Gemini vision, returning structured JSON.
 - **Validates GSTIN** with the format rule and the official mod-36 checksum.
 - **Splits tax**: CGST + SGST for intra-state supply, IGST for inter-state, based on the supplier's state code versus yours.
-- **Asks follow-up questions** on WhatsApp when fields are missing or the GSTIN is invalid. Free-text replies like "rate 18, inv no INV-204" are parsed back into fields.
+- **Asks follow-up questions** when fields are missing or the GSTIN is invalid. Free-text replies like "rate 18, inv no INV-204" are parsed back into fields.
 - **Remembers pending questions** across restarts, so you can answer later.
 - **Monthly summary**: invoice count, taxable value, total GST.
 
@@ -33,22 +33,28 @@ flowchart LR
 |---|---|
 | `main.py` | FastAPI webhook, extraction, GSTIN checksum, tax split, SQLite storage |
 | `agent.py` | LangGraph state machine with human-in-the-loop pause and SQLite checkpoints |
+| `local_app.py` | Streamlit page to test the same logic in a browser, no WhatsApp needed |
 
-## Setup
+## Run locally (no Twilio needed)
 
-1. `python -m venv venv && source venv/bin/activate`
-2. `pip install -r requirements.txt`
-3. Set environment variables:
-   ```
-   export GEMINI_API_KEY="..."
-   export TWILIO_ACCOUNT_SID="..."
-   export TWILIO_AUTH_TOKEN="..."
-   export OWN_STATE_CODE="07"   # first two digits of your GSTIN
-   ```
-4. `uvicorn main:app --port 8000`
-5. In a second terminal: `ngrok http 8000`
-6. In the Twilio WhatsApp sandbox settings, set "When a message comes in" to `https://<your-ngrok-address>/whatsapp` (POST).
-7. Join the sandbox from your phone and send an invoice.
+1. Install Python 3.10 or newer, then: `pip install -r requirements.txt`
+2. Set your Gemini API key from Google AI Studio:
+   - Windows: `set GEMINI_API_KEY=your-key` and `set OWN_STATE_CODE=07`
+   - Mac/Linux: `export GEMINI_API_KEY=your-key` and `export OWN_STATE_CODE=07`
+
+   `OWN_STATE_CODE` is the first two digits of your own GSTIN.
+3. Run `python -m streamlit run local_app.py`
+4. Open `http://localhost:8501`, upload an invoice, and answer any follow-up questions in the chat box. Type `summary` for totals.
+
+Optional: set `GEMINI_MODEL` to use a different Gemini model.
+
+## Run as a WhatsApp bot
+
+1. Set `GEMINI_API_KEY`, `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN` and `OWN_STATE_CODE`.
+2. `python -m uvicorn main:app --port 8000`
+3. In a second terminal: `ngrok http 8000`
+4. In the Twilio WhatsApp sandbox settings, set "When a message comes in" to `https://<your-ngrok-address>/whatsapp` (POST).
+5. Join the sandbox from your phone and send an invoice.
 
 ## Example
 
@@ -66,11 +72,11 @@ Bot:  Saved: ABC Traders #INV-204
 
 ## Known limitations
 
-- Prototype on the Twilio sandbox; production use needs the Meta WhatsApp Cloud API and a business number.
+- The WhatsApp bot is a prototype on the Twilio sandbox; production use needs the Meta WhatsApp Cloud API and a business number.
 - Extraction runs inside the webhook request, so very slow documents can hit Twilio's timeout. Background processing is planned.
 - GSTIN validation checks format and checksum only. It does not confirm the GSTIN is active on the GST portal.
 - Handles one invoice per message and assumes a single tax rate per invoice.
-- Always review extracted figures before using them for filing.
+- AI extraction can misread numbers, so always review the figures before using them for filing.
 
 ## Roadmap
 
@@ -82,4 +88,4 @@ Bot:  Saved: ABC Traders #INV-204
 
 ## Tech stack
 
-Python, FastAPI, Twilio WhatsApp, Gemini (vision + structured extraction), LangGraph, SQLite.
+Python, FastAPI, Twilio WhatsApp, Gemini (vision + structured extraction), LangGraph, SQLite, Streamlit.
