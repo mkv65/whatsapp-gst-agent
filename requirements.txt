@@ -8,3 +8,4 @@ langgraph>=0.4
 langgraph-checkpoint-sqlite
 streamlit
 pyjwt
+cryptography
