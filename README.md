@@ -4,66 +4,69 @@ A WhatsApp agent for Indian small businesses. Send a photo or PDF of a purchase 
 
 ## Why this exists
 
-Small businesses and accountants receive invoices over WhatsApp all day, then re-key them into Excel or Tally at month end. Errors in GSTIN or tax split surface late, during GST filing and ITC claims. This agent catches them at the moment the invoice arrives.
+Small businesses and accountants receive invoices over WhatsApp all day, then re-key them into Excel or Tally at month end. Errors in GSTIN or tax split surface late, during GST filing and ITC claims. This agent catches them when the invoice arrives.
 
 ## What it does
 
 - **Reads invoices** from images (JPG/PNG) and PDFs using Gemini vision, returning structured JSON.
 - **Validates GSTIN** with the format rule and the official mod-36 checksum.
 - **Splits tax**: CGST + SGST for intra-state supply, IGST for inter-state, based on the supplier's state code versus yours.
-- **Asks follow-up questions** when fields are missing or the GSTIN is invalid. Free-text replies like "rate 18, inv no INV-204" are parsed back into fields.
-- **Remembers pending questions** across restarts, so you can answer later.
+- **Asks follow-up questions** when fields are missing or the GSTIN is invalid. Free-text replies are parsed back into fields. Send `skip` to save as-is.
+- **Remembers pending questions** across restarts (LangGraph checkpoints in SQLite).
 - **Monthly summary**: invoice count, taxable value, total GST.
 
 ## Architecture
 
 ```mermaid
 flowchart LR
-    U[WhatsApp user] --> T[Twilio] --> F[FastAPI /whatsapp]
+    U[WhatsApp user] --> V[Vonage Messages API sandbox] --> F[FastAPI /inbound]
     F --> E[Gemini vision extraction]
     E --> G{LangGraph}
     G -->|check| C[Missing or invalid fields?]
     C -->|yes| A[Ask user, pause with interrupt]
     A -->|reply| P[Gemini parses reply] --> C
     C -->|no, or 3 rounds, or skip| S[Save to SQLite]
-    S --> U
+    S --> R[Reply via Vonage] --> U
 ```
 
 | File | Role |
 |---|---|
-| `main.py` | FastAPI webhook, extraction, GSTIN checksum, tax split, SQLite storage |
+| `vonage_app.py` | WhatsApp webhook for the Vonage Messages API sandbox (receives invoices, sends replies) |
+| `main.py` | Shared logic: Gemini extraction, GSTIN checksum, tax split, SQLite storage. Also contains an alternative Twilio webhook |
 | `agent.py` | LangGraph state machine with human-in-the-loop pause and SQLite checkpoints |
 | `local_app.py` | Streamlit page to test the same logic in a browser, no WhatsApp needed |
 
-## Run locally (no Twilio needed)
+## Run locally (no WhatsApp needed)
 
 1. Install Python 3.10 or newer, then: `pip install -r requirements.txt`
-2. Set your Gemini API key from Google AI Studio:
+2. Set your Gemini API key from Google AI Studio and your own GST state code:
    - Windows: `set GEMINI_API_KEY=your-key` and `set OWN_STATE_CODE=07`
    - Mac/Linux: `export GEMINI_API_KEY=your-key` and `export OWN_STATE_CODE=07`
-
-   `OWN_STATE_CODE` is the first two digits of your own GSTIN.
 3. Run `python -m streamlit run local_app.py`
-4. Open `http://localhost:8501`, upload an invoice, and answer any follow-up questions in the chat box. Type `summary` for totals.
+4. Open `http://localhost:8501`, upload an invoice, and answer any questions in the chat box.
 
-Optional: set `GEMINI_MODEL` to use a different Gemini model.
+`OWN_STATE_CODE` is the first two digits of your own GSTIN. Set `GEMINI_MODEL` to use a different Gemini model.
 
-## Run as a WhatsApp bot
+## Run on WhatsApp (Vonage sandbox)
 
-1. Set `GEMINI_API_KEY`, `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN` and `OWN_STATE_CODE`.
-2. `python -m uvicorn main:app --port 8000`
-3. In a second terminal: `ngrok http 8000`
-4. In the Twilio WhatsApp sandbox settings, set "When a message comes in" to `https://<your-ngrok-address>/whatsapp` (POST).
-5. Join the sandbox from your phone and send an invoice.
+1. Create a free Vonage account and open **Messages API Sandbox**. Add WhatsApp to the sandbox by scanning the QR code from your phone.
+2. Create a Vonage application with the Messages capability. Download its `private.key` into the project folder and note the Application ID.
+3. Set `GEMINI_API_KEY`, `OWN_STATE_CODE` and `VONAGE_APPLICATION_ID`.
+4. Start the server: `python -m uvicorn vonage_app:app --port 8000`
+5. In a second terminal: `ngrok http 8000`
+6. On the sandbox page, set the Inbound URL to `https://<your-ngrok-address>/inbound` and the Status URL to `https://<your-ngrok-address>/status`, then save.
+7. Send an invoice photo to the sandbox number from your phone.
+
+Never commit `private.key` or your API keys.
 
 ## Example
 
 ```
-You:  [photo of invoice, GST rate cropped out]
+You:  [invoice photo, supplier name not readable]
 Bot:  I need a few details:
-      - GST rate % is missing
+      - Supplier name is missing
       Reply in one message, or send skip to save as-is.
-You:  18
+You:  Supplier ABC Traders
 Bot:  Saved: ABC Traders #INV-204
       GSTIN 07AAAAA0000A1Z5: valid
       Taxable ₹10000 | CGST ₹900 SGST ₹900 IGST ₹0
@@ -72,20 +75,20 @@ Bot:  Saved: ABC Traders #INV-204
 
 ## Known limitations
 
-- The WhatsApp bot is a prototype on the Twilio sandbox; production use needs the Meta WhatsApp Cloud API and a business number.
-- Extraction runs inside the webhook request, so very slow documents can hit Twilio's timeout. Background processing is planned.
+- The WhatsApp bot runs on the Vonage sandbox: it is limited to allow-listed numbers and a fair-use cap of 100 messages a month. Production use needs a WhatsApp Business number.
+- The bot only answers while the server and the ngrok tunnel are running on the host machine.
 - GSTIN validation checks format and checksum only. It does not confirm the GSTIN is active on the GST portal.
 - Handles one invoice per message and assumes a single tax rate per invoice.
 - AI extraction can misread numbers, so always review the figures before using them for filing.
+- The Twilio webhook in `main.py` is an alternative that I could not test end to end, because Twilio trial accounts block inbound WhatsApp webhooks.
 
 ## Roadmap
 
-- [ ] Background processing to avoid webhook timeouts
 - [ ] Excel/CSV export of monthly invoices
 - [ ] ITC mismatch check against GSTR-2B
 - [ ] Multi-rate invoices and HSN-level line items
-- [ ] Migration to the Meta WhatsApp Cloud API
+- [ ] Cloud deployment and a production WhatsApp Business number
 
 ## Tech stack
 
-Python, FastAPI, Twilio WhatsApp, Gemini (vision + structured extraction), LangGraph, SQLite, Streamlit.
+Python, FastAPI, Vonage Messages API (WhatsApp), Gemini (vision + structured extraction), LangGraph, SQLite, Streamlit.
