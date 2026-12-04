@@ -62,15 +62,19 @@ Never commit `private.key` or your API keys.
 ## Example
 
 ```
-You:  [invoice photo, supplier name not readable]
+You:  [invoice photo, GST rate not readable]
 Bot:  I need a few details:
-      - Supplier name is missing
+      - GST rate % is missing
       Reply in one message, or send skip to save as-is.
-You:  Supplier ABC Traders
+You:  18
 Bot:  Saved: ABC Traders #INV-204
-      GSTIN 07AAAAA0000A1Z5: valid
+      GSTIN 07AAAAA0000A1Z4: valid ✅
       Taxable ₹10000 | CGST ₹900 SGST ₹900 IGST ₹0
       Total ₹11800
+
+You:  [invoice with GSTIN 07AAAAA0000A1Z5]
+Bot:  I need a few details:
+      - GSTIN 07AAAAA0000A1Z5 looks invalid, please re-check it
 ```
 
 ## Known limitations
