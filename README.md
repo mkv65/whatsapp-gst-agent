@@ -1,4 +1,6 @@
 # WhatsApp GST Invoice Assistant
+![Valid GSTIN: invoice saved with tax split](demo-valid.pnb.jpg)
+![Invalid GSTIN: bot asks for a correction](demo-invalid.png.jpg)
 
 
 
