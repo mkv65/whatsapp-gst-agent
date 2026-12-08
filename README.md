@@ -1,6 +1,5 @@
 # WhatsApp GST Invoice Assistant
-![Valid GSTIN: invoice saved with tax split](demo-valid.jpg)
-![Invalid GSTIN: bot asks for a correction](demo-invalid.jpg)
+
 
 
 A WhatsApp agent for Indian small businesses. Send a photo or PDF of a purchase invoice and the agent extracts the details, validates the GSTIN, splits the GST correctly, asks you for anything missing, and stores the record. Type `summary` for the month's totals.
