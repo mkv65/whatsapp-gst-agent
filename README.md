@@ -1,6 +1,5 @@
 # WhatsApp GST Invoice Assistant
-(demo-valid.jpg)
-(demo-invalid.jpg)
+
 
 
 
